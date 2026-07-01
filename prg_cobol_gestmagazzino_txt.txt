@@ -1,0 +1,2453 @@
+IDENTIFICATION DIVISION.
+
+PROGRAM-ID. GESTMAGAZZINO.
+AUTHOR.     AF-RG.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+ENVIRONMENT DIVISION.
+INPUT-OUTPUT SECTION.
+FILE-CONTROL.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+SELECT FILE-MAGAZZINO ASSIGN TO "MAGAZZINO.DAT"
+ORGANIZATION IS LINE SEQUENTIAL
+FILE STATUS IS WS-EOF1.
+
+SELECT FILE-MAGAZZINO-TEMP ASSIGN TO "MAGAZZINO.DAT.TEMP"
+ORGANIZATION IS LINE SEQUENTIAL
+FILE STATUS IS WS-EOF2.
+
+SELECT FILE-FORNITORI ASSIGN TO "FORNITORI.DAT"
+ORGANIZATION IS LINE SEQUENTIAL
+FILE STATUS IS WS-EOF3.
+
+SELECT FILE-FORNITORI-TEMP ASSIGN TO "FORNITORI.DAT.TEMP"
+ORGANIZATION IS LINE SEQUENTIAL
+FILE STATUS IS WS-EOF4.
+
+SELECT FILE-MAGAZZINO-SORT ASSIGN TO SORT-WORK.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+DATA DIVISION.
+FILE SECTION.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+FD FILE-MAGAZZINO
+   RECORDING MODE IS F 
+   LABEL RECORD OMITTED.
+01 REC-PRODOTTO.
+    05 CODICE-PROD     PIC 9(5).
+    05 DESCRIZIONE     PIC X(30).
+    05 QUANTITA        PIC 9(4).
+    05 PREZZO          PIC 9(4)V99.
+	05 CODICE-FORN-P   PIC 9(5).
+	
+FD FILE-MAGAZZINO-TEMP
+   RECORDING MODE IS F 
+   LABEL RECORD OMITTED.
+01 REC-PRODOTTO-TEMP.
+    05 CODICE-PROD-TEMP				PIC 9(5).
+    05 DESCRIZIONE-TEMP				PIC X(20).
+    05 QUANTITA-TEMP				PIC X(20).
+    05 PREZZO-TEMP					PIC X(20).
+	05 CODICE-FORN-TEMP     		PIC 9(5).
+	
+FD FILE-FORNITORI
+   RECORDING MODE IS F 
+   LABEL RECORD OMITTED.
+01 REC-FORNITORI.
+    05 CODICE-FORN         PIC 9(5).
+    05 NOME-FORN           PIC X(30).
+    05 TELEFONO-FORN       PIC 9(10).
+    05 CITTA-FORN          PIC X(20).
+	
+FD FILE-FORNITORI-TEMP
+   RECORDING MODE IS F 
+   LABEL RECORD OMITTED.
+01 REC-FORNITORI-TEMP.
+    05 CODICE-F-TEMP         	PIC 9(5).
+    05 NOME-FORN-TEMP           PIC X(30).
+    05 TELEFONO-FORN-TEMP       PIC 9(10).
+    05 CITTA-FORN-TEMP          PIC X(20).
+	
+SD FILE-MAGAZZINO-SORT
+   RECORDING MODE IS F 
+   LABEL RECORD OMITTED.
+01 REC-DESCR-SORT.             
+    05 CODICE-PROD-SORT       PIC 9(5).
+    05 DESCRIZIONE-DS-SORT    PIC X(30).
+    05 QUANTITA-DS-SORT       PIC 9(4).
+    05 PREZZO-DS-SORT         PIC 9(4)V99.
+	05 CODICE-FORN-SORT       PIC 9(5).
+	
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+WORKING-STORAGE SECTION.
+
+01 WS-VARIABILI.
+    05 SCELTA                                 PIC 99.
+	05 SCELTA-FORN                            PIC X.
+	05 WS-SCELTA-INPUT						  PIC X.
+    05 FINE-FILE                              PIC X VALUE "N".
+    05 CODICE-RICERCA                         PIC 9(5).
+    05 VALORE-PRODOTTO                        PIC 9(7)V99.
+    05 VALORE-TOTALE                          PIC 9(9)V99.
+	05 WS-CONTATORI.
+			10 WS-COUNT-ERROR				  PIC 9.
+			10 WS-COUNT-PROD                  PIC 9.
+    05 WS-DATA-YYYYMMGG                       PIC 9(8).
+    05 WS-DATA-GGMMYYYY.
+	        10 WS-DATA-GG               	  PIC 9(2).
+	        10 FILLER3                        PIC X.
+	        10 WS-DATA-MM                     PIC 9(2).
+	        10 FILLER4                        PIC X.
+	        10 WS-DATA-YYYY                   PIC 9(4).
+    05 WS-ORA-SIST                            PIC 9(8).
+    05 WS-ORA.
+	        10 WS-ORA-OO			          PIC 99.
+	        10 FILLER1 			              PIC X.
+	        10 WS-ORA-MM			          PIC 99.
+	        10 FILLER2			              PIC X.
+	        10 WS-ORA-SS			          PIC 99.
+	05 WS-FILE-STATUS. 
+            10 WS-EOF.
+                15 WS-EOF1                    PIC X(2).
+				15 WS-EOF2                    PIC X(2).
+				15 WS-EOF3                    PIC X(2).
+				15 WS-EOF4                    PIC X(2).
+    05 WS-SW.
+			10 WS-SW-MAG                      PIC 9.
+			10 WS-SW-FOR                      PIC 9.
+	05 WS-FLAG								  PIC X VALUE 'N'.
+	05 WS-OPT                                 PIC X VALUE 'N'.
+	05 WS-TROVATO1                            PIC X VALUE 'N'.
+    05 WS-TROVATO2                            PIC X VALUE 'N'.
+	05 WS-FILE.
+			10 WS-COD-PROD					  PIC 9(5).
+			10 WS-DESCR-INPUT				  PIC X(30).
+			10 WS-QNT-INPUT				  	  PIC 9(4).
+			10 WS-PREZZO-INPUT				  PIC 9(4)V99.
+	05 WS-FILE-FORN.
+			10 WS-COD-FORN					  PIC 9(5).
+			10 WS-NOME-FORN				      PIC X(30).
+			10 WS-TEL-FORN				  	  PIC 9(10).
+			10 WS-CITTA-FORN				  PIC X(20).
+01 WS-CONFRONTO-PROD.
+    05 WS-CONF1.
+			10 WS-CERCA1                      PIC 9(5).
+            10 WS-COD1                        PIC 9(5).
+            10 WS-DESCR1                      PIC X(30).
+            10 WS-QNT1                        PIC 9(4).
+            10 WS-PREZZO1                     PIC 9(4)V99.
+			10 WS-CODICE-F1                   PIC 9(5).
+    05 WS-CONF2.
+			10 WS-CERCA2                      PIC 9(5).
+            10 WS-COD2                        PIC 9(5).
+            10 WS-DESCR2                      PIC X(30).
+            10 WS-QNT2                        PIC 9(4).
+            10 WS-PREZZO2                     PIC 9(4)V99.
+			10 WS-CODICE-F2                   PIC 9(5).
+			
+* TABELLA DI WORKING PER VISUALIZZAZIONE REPORT
+01 WS-INTESTAZIONE-REPORT.
+    05 FILLER                                PIC X(6) VALUE 'CODICE'.
+    05 FILLER                                PIC X(8) VALUE SPACES.
+    05 FILLER                                PIC X(11) VALUE 'DESCRIZIONE'.
+    05 FILLER                                PIC X(14) VALUE SPACES.
+    05 FILLER                                PIC X(9) VALUE 'QUANTITA'''.
+    05 FILLER                                PIC X(4) VALUE SPACES.
+    05 FILLER                                PIC X(6) VALUE 'PREZZO'.
+    05 FILLER                                PIC X(4) VALUE SPACES.
+    05 FILLER                                PIC X(16) VALUE 'VALORE MAGAZZINO'.
+    05 FILLER                                PIC X(7) VALUE SPACES.
+    05 FILLER                                PIC X(9) VALUE 'FORNITORE'.
+01 WS-RIGA-REPORT.
+    05 WS-COD-PROD-OU                        PIC 9(5).
+    05 FILLER                                PIC X(3) VALUE SPACES.
+    05 WS-DESCR-OU                           PIC X(30).
+    05 FILLER                                PIC X(3) VALUE SPACES.
+    05 WS-QNT-OU                             PIC 9(4).
+    05 FILLER                                PIC X(8) VALUE SPACES.
+    05 WS-PREZZO-OU                          PIC 9(4)V99.
+    05 FILLER                                PIC X(5) VALUE SPACES.
+    05 WS-VAL-TOT-OU                         PIC 9(9)V99.
+    05 FILLER                                PIC X(7) VALUE SPACES.
+    05 WS-NOME-F-OU                          PIC X(30).
+01 WS-TRATTINI.
+    05 WS-TRATT                              PIC X(100).
+    05 WS-AST                                PIC X(100).
+	05 WS-SPAZI								 PIC X(35) VALUE SPACES.
+            
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+PROCEDURE DIVISION.
+
+PERFORM INIZIO THRU EX-INIZIO.
+PERFORM MENU-ACCESSO THRU EX-MENU-ACCESSO.
+PERFORM STATISTICHE-FINALI THRU EX-STATISTICHE-FINALI.
+STOP RUN.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* INIZIALIZZAZIONE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+INIZIO.
+       INITIALIZE  WS-VARIABILI
+                   REC-PRODOTTO
+
+      
+     ACCEPT WS-DATA-YYYYMMGG FROM DATE
+
+    	MOVE 20 TO WS-DATA-YYYYMMGG(1:2)
+    	MOVE '/' TO FILLER3
+					FILLER4
+		MOVE WS-DATA-YYYYMMGG(1:4) TO WS-DATA-YYYY
+		MOVE WS-DATA-YYYYMMGG(5:2) TO WS-DATA-MM
+		MOVE WS-DATA-YYYYMMGG(7:2) TO WS-DATA-GG
+ 	  
+     ACCEPT WS-ORA-SIST FROM TIME
+		MOVE WS-ORA-SIST(1:2) TO WS-ORA-OO
+		MOVE ':' TO FILLER1
+					FILLER2
+		MOVE WS-ORA-SIST(3:2) TO WS-ORA-MM
+		MOVE WS-ORA-SIST(5:2) TO WS-ORA-SS
+		ADD 1 TO WS-ORA-OO
+ 
+
+       DISPLAY '* DATA E ORA DI LANCIO DEL PROGRAMMA'
+       DISPLAY '* DATA: ' WS-DATA-GGMMYYYY
+       DISPLAY '* ORA: '  WS-ORA
+       DISPLAY ' '
+   .
+EX-INIZIO.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* MENU' DI ACCESSO
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+MENU-ACCESSO.
+
+	DISPLAY '*******************************************'
+	DISPLAY '**         GESTIONE MAGAZZINO            **'
+	DISPLAY '*******************************************'
+	DISPLAY '** 1 - INSERISCI PRODOTTO                **'
+	DISPLAY '** 2 - VISUALIZZA PRODOTTI               **'
+	DISPLAY '** 3 - RICERCA PRODOTTO                  **'
+	DISPLAY '** 4 - CALCOLA VALORE MAGAZZINO          **'
+	DISPLAY '** 5 - ESCI                              **'
+	DISPLAY '*******************************************'
+	DISPLAY '** 6 - MODIFICA QUANTITA'' PRODOTTO      **'
+	DISPLAY '** 7 - ELIMINA PRODOTTO                  **'
+	DISPLAY '** 8 - RICERCA PRODOTTO PER DESCRIZIONE  **'
+	DISPLAY '** 12 - CONFRONTA DUE PRODOTTI           **'
+	DISPLAY '*******************************************'
+	DISPLAY '** 11 - STAMPA REPORT                    **'
+	DISPLAY ' '
+	DISPLAY 'OPZIONE: '
+
+	
+	ACCEPT WS-SCELTA-INPUT
+	MOVE WS-SCELTA-INPUT TO SCELTA	
+	DISPLAY ' '
+	
+	PERFORM CHECK-SCELTA THRU EX-CHECK-SCELTA
+
+	.
+
+EX-MENU-ACCESSO.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* MENU' GESTIONE FORNITORI
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+GESTIONE-FORNITORI.
+
+    DISPLAY '*******************************************'
+	DISPLAY '**         GESTIONE FORNITORI            **'
+	DISPLAY '*******************************************'
+	DISPLAY '** I - INSERISCI FORNITORE               **'
+	DISPLAY '** V - VISUALIZZA FORNITORI              **'
+	DISPLAY '** R - RICERCA FORNITORE                 **'
+	DISPLAY '** M - MODIFICA FORNITORE                **'
+	DISPLAY '** D - ELIMINA FORNITORE                 **'
+	DISPLAY '** E - TORNA AL MENU'' PRINCIPALE         **'
+	DISPLAY '*******************************************'
+	DISPLAY ' '
+	DISPLAY 'OPZIONE: '
+
+    ACCEPT SCELTA-FORN 
+	DISPLAY ' '
+	
+	PERFORM CHECK-SCELTA-FORN THRU EX-CHECK-SCELTA-FORN
+
+    .
+    
+EX-GESTIONE-FORNITORI.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -  
+* INSERIMENTO NUOVO PRODOTTO
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+INSERISCI-PRODOTTO.
+
+	DISPLAY ' '
+	DISPLAY '* INSERISCI UN NUOVO PRODOTTO'
+	DISPLAY ' '
+
+	DISPLAY 'CODICE PRODOTTO: ' 
+	ACCEPT WS-COD-PROD 
+	PERFORM CHECK-CODICE-PROD THRU EX-CHECK-CODICE-PROD
+	PERFORM CHECK-DUPLICATO THRU EX-CHECK-DUPLICATO
+
+	DISPLAY ' '
+	DISPLAY 'DESCRIZIONE PRODOTTO: ' 
+	ACCEPT WS-DESCR-INPUT
+	PERFORM CHECK-DESCR-PROD THRU EX-CHECK-DESCR-PROD	
+	DISPLAY ' '
+
+	DISPLAY 'QUANTITA: ' 
+	ACCEPT WS-QNT-INPUT
+	PERFORM CHECK-QNT-PROD THRU EX-CHECK-QNT-PROD
+	DISPLAY ' '
+
+	DISPLAY 'PREZZO € : ' 
+	ACCEPT WS-PREZZO-INPUT
+	PERFORM CHECK-PREZZO-PROD THRU EX-CHECK-PREZZO-PROD
+	DISPLAY ' '
+
+	DISPLAY 'PRODOTTO INSERITO CORRETTAMENTE'
+
+	DISPLAY ' '
+	PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+	
+* Apertura file in Exend per aggiungere gli input senza cancellare i dati esistenti
+	PERFORM APERTURA-FILE THRU EX-APERTURA-FILE
+	
+	PERFORM SCRITTURA-FILE THRU EX-SCRITTURA-FILE
+
+	PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE 
+
+	.
+
+EX-INSERISCI-PRODOTTO.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* INSERIMENTO NUOVO FORNITORE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+INSERISCI-FORNITORE.
+
+DISPLAY ' '
+DISPLAY '* INSERISCI UN NUOVO FORNITORE'
+DISPLAY ' '
+
+DISPLAY 'CODICE FORNITORE: ' 
+ACCEPT WS-COD-FORN 
+PERFORM CHECK-COD-FORN THRU EX-CHECK-COD-FORN
+PERFORM CHECK-DUPLICATO-FORN THRU EX-CHECK-DUPLICATO-FORN
+
+DISPLAY ' '
+DISPLAY 'NOME FORNITORE: ' 
+ACCEPT WS-NOME-FORN 
+PERFORM CHECK-NOME-FORN THRU EX-CHECK-NOME-FORN
+DISPLAY ' '
+
+DISPLAY 'NUM. TELEFONO: ' 
+ACCEPT WS-TEL-FORN 
+PERFORM CHECK-TEL-FORN THRU EX-CHECK-TEL-FORN
+DISPLAY ' '
+
+DISPLAY 'CITTA'': ' 
+ACCEPT WS-CITTA-FORN 
+PERFORM CHECK-CITTA-FORN THRU EX-CHECK-CITTA-FORN
+DISPLAY ' '
+
+DISPLAY '* FORNITORE INSERITO CORRETTAMENTE'
+DISPLAY ' '
+
+PERFORM OPT-MENU-FORNITORI THRU EX-OPT-MENU-FORNITORI
+
+* Apertura file in Exend per aggiungere gli input senza cancellare i dati esistenti
+	PERFORM APERTURA-FILE-FORN-EXT THRU EX-APERTURA-FILE-FORN-EXT
+	
+	PERFORM SCRITTURA-FILE-FORN THRU EX-SCRITTURA-FILE-FORN
+
+	PERFORM CHIUSURA-FILE-FORN THRU EX-CHIUSURA-FILE-FORN
+
+    .
+
+EX-INSERISCI-FORNITORE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* VISUALIZZAZIONE PRODOTTI REGISTRATI
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+VISUALIZZA-PRODOTTI.
+
+	MOVE 0 TO WS-SW-MAG
+
+    DISPLAY ' '
+    DISPLAY '* LISTA DEI PRODOTTI IN MAGAZZINO *'
+    DISPLAY ' '
+
+    PERFORM APERTURA-FILEIN THRU EX-APERTURA-FILEIN
+	
+    MOVE 0 TO WS-SW-MAG
+    PERFORM LETTURA-FILE THRU EX-LETTURA-FILE
+            UNTIL WS-SW-MAG = 1
+    
+    PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE 
+    
+    .
+    
+EX-VISUALIZZA-PRODOTTI.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* VISUALIZZAZIONE FORNITORI
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+VISUALIZZA-FORNITORI.
+
+	MOVE 0 TO WS-SW-FOR
+
+    DISPLAY ' '
+    DISPLAY '* LISTA DEI FORNITORI *'
+    DISPLAY ' '
+    
+    PERFORM APERTURA-FILE-FORN THRU EX-APERTURA-FILE-FORN
+    
+    MOVE 0 TO WS-SW-FOR
+    PERFORM LETTURA-FILE-FORN THRU EX-LETTURA-FILE-FORN
+            UNTIL WS-SW-FOR = 1
+    
+    PERFORM CHIUSURA-FILE-FORN THRU EX-CHIUSURA-FILE-FORN 
+
+    .
+    
+EX-VISUALIZZA-FORNITORI.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* RICERCA DI UN PRODOTTO CON CODICE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CERCA-PRODOTTO.
+
+	MOVE 0 TO WS-SW-MAG
+    
+    DISPLAY '* INSERISCI CODICE PRODOTTO'
+    ACCEPT WS-COD-PROD 
+	
+    PERFORM CHECK-CODICE-PROD THRU EX-CHECK-CODICE-PROD
+    
+    PERFORM APERTURA-FILEIN THRU EX-APERTURA-FILEIN
+    
+	MOVE 0 TO WS-SW-MAG
+    PERFORM LETTURA-RICERCA THRU EX-LETTURA-RICERCA
+            UNTIL WS-SW-MAG = 1
+    
+    PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE 
+	
+	.
+
+EX-CERCA-PRODOTTO.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* RICERCA DI UN FORNITORE CON CODICE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+CERCA-FORNITORE.
+
+	MOVE 0 TO WS-SW-FOR
+
+    DISPLAY '* INSERISCI CODICE FORNITORE'
+    ACCEPT WS-COD-FORN 
+	
+    PERFORM CHECK-COD-FORN THRU EX-CHECK-COD-FORN
+    
+    PERFORM APERTURA-FILE-FORN THRU EX-APERTURA-FILE-FORN
+    
+	MOVE 0 TO WS-SW-FOR
+    PERFORM LETTURA-RICERCA-FORN THRU EX-LETTURA-RICERCA-FORN
+            UNTIL WS-SW-FOR = 1
+    
+    PERFORM CHIUSURA-FILE-FORN THRU EX-CHIUSURA-FILE-FORN 
+	
+    .
+    
+EX-CERCA-FORNITORE.
+EXIT.
+
+
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* RICERCA DI UN PRODOTTO PER DESCRIZIONE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+RICERCA-DESCRIZIONE.
+
+	MOVE 0 TO WS-SW-MAG
+
+    DISPLAY '* INSERISCI DESCRIZIONE DA CERCARE:'
+    ACCEPT WS-DESCR-INPUT
+    
+    PERFORM CHECK-DESCR-PROD THRU EX-CHECK-DESCR-PROD
+    
+    PERFORM APERTURA-FILE THRU EX-APERTURA-FILE
+    
+    MOVE 0 TO WS-SW-MAG
+    MOVE 'N' TO WS-FLAG
+    PERFORM LETT-DESCRIZIONE THRU EX-LETT-DESCRIZIONE
+            UNTIL WS-SW-MAG = 1
+            
+    PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+
+    .
+    
+EX-RICERCA-DESCRIZIONE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* RICERCA DI UN FORNITORE DI UN PRODOTTO CON CODICE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+CERCA-FORN-PROD.
+    
+	MOVE 0 TO WS-SW-FOR
+	
+    PERFORM APERTURA-FILE-FORN THRU EX-APERTURA-FILE-FORN
+    
+	MOVE 0 TO WS-SW-FOR
+    PERFORM LETTURA-FORN-PROD THRU EX-LETTURA-FORN-PROD
+            UNTIL WS-SW-FOR= 1
+    
+    PERFORM CHIUSURA-FILE-FORN THRU EX-CHIUSURA-FILE-FORN 
+
+    .
+    
+EX-CERCA-FORN-PROD.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* CALCOLO VALORE MAGAZZINO
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+CALCOLA-VALORE.
+
+	MOVE 0 TO WS-SW-MAG
+
+    DISPLAY ' '
+    DISPLAY '* VALORE MAGAZZINO *'
+    DISPLAY ' '
+	
+	MOVE ZEROES TO VALORE-TOTALE
+    PERFORM APERTURA-FILEIN THRU EX-APERTURA-FILEIN
+    
+    MOVE 0 TO WS-SW-MAG
+    PERFORM LETTURA-VALORE THRU EX-LETTURA-VALORE
+            UNTIL WS-SW-MAG = 1
+    
+    PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE 
+
+    .
+
+EX-CALCOLA-VALORE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* MODIFICA QUANTITA' DI UN PRODOTTO CON CODICE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+MODIFICA-QUANTITA.
+
+    DISPLAY '* MODIFICA QUANTITA PRODOTTO *'
+    DISPLAY ' '
+    PERFORM CERCA-PRODOTTO THRU EX-CERCA-PRODOTTO
+    DISPLAY ' '
+	
+	PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+
+    .
+
+EX-MODIFICA-QUANTITA.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* MODIFICA UN FORNITORE CON CODICE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+MODIFICA-FORNITORE.
+
+    DISPLAY '* MODIFICA FORNITORE *'
+    DISPLAY ' '
+    PERFORM CERCA-FORNITORE THRU EX-CERCA-FORNITORE
+    DISPLAY ' '
+    
+    PERFORM OPT-MENU-FORNITORI THRU EX-OPT-MENU-FORNITORI
+    .
+
+EX-MODIFICA-FORNITORE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* ELIMINAZIONE DI UN PRODOTTO CON CODICE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+ELIMINA-PRODOTTO.
+
+    DISPLAY '* ELIMINA PRODOTTO *'
+    DISPLAY ' '
+    PERFORM CERCA-PRODOTTO THRU EX-CERCA-PRODOTTO
+    DISPLAY ' '
+    
+	
+    PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+    
+    .
+    
+EX-ELIMINA-PRODOTTO.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* ELIMINAZIONE DI UN FORNITORE CON CODICE
+*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+ELIMINA-FORNITORE.
+
+    DISPLAY '* ELIMINA FORNITORE *'
+    DISPLAY ' '
+    PERFORM CERCA-FORNITORE THRU EX-CERCA-FORNITORE
+    DISPLAY ' '
+    
+    PERFORM OPT-MENU-FORNITORI THRU EX-OPT-MENU-FORNITORI
+
+    .
+    
+EX-ELIMINA-FORNITORE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* ORDINAMENTO PRODOTTI PER CODICE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+ORDINAMENTO-COD.
+
+ SORT FILE-MAGAZZINO-SORT
+        ON ASCENDING KEY CODICE-PROD-SORT
+        USING  FILE-MAGAZZINO
+        GIVING FILE-MAGAZZINO-TEMP
+
+    DISPLAY "PRODOTTI ORDINATI PER CODICE:"
+    DISPLAY "*******************************************"
+    
+    MOVE 0 TO WS-SW-MAG
+    PERFORM APERTURA-FILETEMP-IN THRU EX-APERTURA-FILETEMP-IN
+    PERFORM LETTURA-FILE-TEMP THRU EX-LETTURA-FILE-TEMP
+            UNTIL WS-SW-MAG = 1
+    PERFORM CHIUSURA-FILETEMP THRU EX-CHIUSURA-FILETEMP
+	.
+EX-ORDINAMENTO-COD.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* ORDINAMENTO PRODOTTI PER DESCRIZIONE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+ORDINAMENTO-DESCR.
+
+ SORT FILE-MAGAZZINO-SORT
+        ON ASCENDING KEY DESCRIZIONE-DS-SORT
+        USING  FILE-MAGAZZINO
+        GIVING FILE-MAGAZZINO-TEMP
+
+    DISPLAY "PRODOTTI ORDINATI PER DESCRIZIONE:"
+    DISPLAY "*******************************************"
+    
+    MOVE 0 TO WS-SW-MAG
+    PERFORM APERTURA-FILETEMP-IN THRU EX-APERTURA-FILETEMP-IN
+    PERFORM LETTURA-FILE-TEMP THRU EX-LETTURA-FILE-TEMP
+            UNTIL WS-SW-MAG = 1
+    PERFORM CHIUSURA-FILETEMP THRU EX-CHIUSURA-FILETEMP
+	.
+EX-ORDINAMENTO-DESCR.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* STAMPA REPORT FINALE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+STAMPA-REPORT.
+
+		MOVE 0 TO WS-SW-MAG
+        
+        MOVE ZEROES TO VALORE-TOTALE
+        PERFORM APERTURA-FILE THRU EX-APERTURA-FILE
+        
+        DISPLAY ' '
+        DISPLAY WS-SPAZI '** STAMPA REPORT INVENTARIO **' WS-SPAZI
+        DISPLAY ' '
+        
+        MOVE ALL '=' TO WS-AST
+        DISPLAY WS-AST
+        DISPLAY ' '
+        DISPLAY WS-INTESTAZIONE-REPORT
+        DISPLAY ' '
+        MOVE ALL '=' TO WS-AST
+        DISPLAY WS-AST
+        
+        MOVE 0 TO WS-SW-MAG
+        MOVE 0 TO WS-COUNT-PROD
+        PERFORM LETTURA-REPORT THRU EX-LETTURA-REPORT
+                UNTIL WS-SW-MAG = 1
+                
+        PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+
+    .
+    
+EX-STAMPA-REPORT.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* CONFRONTA DUE PRODOTTI CON CODICE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+CONFRONTA-PRODOTTI.
+
+	MOVE 0 TO WS-SW-MAG
+    MOVE 'N' TO WS-TROVATO1
+    MOVE 'N' TO WS-TROVATO2
+
+    DISPLAY ' '
+    DISPLAY '* CONFRONTA DUE PRODOTTI *'
+    DISPLAY ' '
+    DISPLAY '* INSERISCI CODICE DEL PRIMO PRODOTTO'
+    ACCEPT WS-COD-PROD 
+    PERFORM CHECK-CODICE-PROD THRU EX-CHECK-CODICE-PROD
+    MOVE WS-COD-PROD TO WS-CERCA1
+    DISPLAY ' '
+    
+    DISPLAY '* INSERISCI CODICE DEL SECONDO PRODOTTO'
+    ACCEPT WS-COD-PROD
+    PERFORM CHECK-CODICE-PROD THRU EX-CHECK-CODICE-PROD
+    MOVE WS-COD-PROD TO WS-CERCA2
+    DISPLAY ' '
+    
+    
+    PERFORM APERTURA-FILE THRU EX-APERTURA-FILE
+
+    MOVE 0 TO WS-SW-MAG
+    PERFORM LETTURA-CONFRONTO THRU EX-LETTURA-CONFRONTO
+            UNTIL WS-SW-MAG = 1
+        
+    PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+    .
+
+EX-CONFRONTA-PRODOTTI.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* APERTURA DEL FILE IN EXTEND
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+APERTURA-FILE.
+
+	OPEN EXTEND FILE-MAGAZZINO
+	
+	EVALUATE WS-EOF1 
+		WHEN '00' 
+		WHEN '04'
+		     CONTINUE
+		WHEN OTHER
+	         DISPLAY '* ERRORE OPEN FILE-MAGAZZINO'
+		     DISPLAY '* ERRORE: ' WS-EOF1 
+		     STOP RUN
+	END-EVALUATE
+	
+	.
+
+EX-APERTURA-FILE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+APERTURA-FILE-FORN-EXT.
+
+	OPEN EXTEND FILE-FORNITORI
+	
+	EVALUATE WS-EOF3 
+		WHEN '00' 
+		WHEN '04'
+		     CONTINUE
+		WHEN OTHER
+	         DISPLAY '* ERRORE OPEN FILE-FORNITORI'
+		     DISPLAY '* ERRORE: ' WS-EOF3 
+		     STOP RUN
+	END-EVALUATE
+	
+	.
+
+EX-APERTURA-FILE-FORN-EXT.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* APERTURA DEL FILE IN INPUT
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+APERTURA-FILEIN.
+
+	OPEN INPUT FILE-MAGAZZINO
+	
+	EVALUATE WS-EOF1 
+		WHEN '00' 
+		WHEN '04'
+		     CONTINUE
+		WHEN OTHER
+	         DISPLAY '* ERRORE OPEN FILE-MAGAZZINO'
+		     DISPLAY '* ERRORE: ' WS-EOF1 
+		     STOP RUN
+	END-EVALUATE
+		
+	.
+
+EX-APERTURA-FILEIN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+APERTURA-FILE-FORN.
+
+	OPEN INPUT FILE-FORNITORI
+	
+	EVALUATE WS-EOF3 
+		WHEN '00' 
+		WHEN '04'
+		     CONTINUE
+		WHEN OTHER
+	         DISPLAY '* ERRORE OPEN FILE-FORNITORI'
+		     DISPLAY '* ERRORE: ' WS-EOF3 
+		     STOP RUN
+	END-EVALUATE
+		
+	.
+
+EX-APERTURA-FILE-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* APERTURA DEL FILE TEMPORANEO
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+APERTURA-FILETEMP-IN.
+
+    OPEN INPUT FILE-MAGAZZINO-TEMP
+    
+    EVALUATE WS-EOF2 
+        WHEN '00' 
+        WHEN '04'
+             CONTINUE
+        WHEN OTHER
+             DISPLAY '* ERRORE OPEN FILE-MAGAZZINO-TEMP'
+             DISPLAY '* ERRORE: ' WS-EOF2 
+             STOP RUN
+    END-EVALUATE
+    .
+
+EX-APERTURA-FILETEMP-IN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+APERTURA-FILETEMP.
+	
+	OPEN OUTPUT FILE-MAGAZZINO-TEMP
+	
+	EVALUATE WS-EOF2 
+		WHEN '00' 
+		WHEN '04'
+		     CONTINUE
+		WHEN OTHER
+	         DISPLAY '* ERRORE OPEN FILE-MAGAZZINO-TEMP'
+		     DISPLAY '* ERRORE: ' WS-EOF2 
+		     STOP RUN
+	END-EVALUATE
+	
+	.
+
+EX-APERTURA-FILETEMP.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+APERTURA-FILE-FORN-TEMP.
+
+	OPEN OUTPUT FILE-FORNITORI-TEMP
+	
+	EVALUATE WS-EOF4 
+		WHEN '00' 
+		WHEN '04'
+		     CONTINUE
+		WHEN OTHER
+	         DISPLAY '* ERRORE OPEN FILE-FORNITORI-TEMP'
+		     DISPLAY '* ERRORE: ' WS-EOF4 
+		     STOP RUN
+	END-EVALUATE
+
+	.
+	
+EX-APERTURA-FILE-FORN-TEMP.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE MAGAZZINO
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETTURA-FILE.
+
+	READ FILE-MAGAZZINO
+
+	EVALUATE WS-EOF1
+		WHEN '00'
+		WHEN '04'
+			IF QUANTITA < 100
+				DISPLAY 'CODICE PRODOTTO: ' CODICE-PROD
+				DISPLAY 'DESCRIZIONE: ' DESCRIZIONE
+				DISPLAY 'QUANTITA: ' QUANTITA
+				DISPLAY 'PREZZO: ' PREZZO ' €'
+				DISPLAY '*************************'
+				DISPLAY '*ATTENZIONE*: SCORTE INFERIORI A 100 PEZZI'
+				DISPLAY ' '
+				DISPLAY '* CONTATTARE FORNITORE: ' 
+            
+				PERFORM CERCA-FORN-PROD THRU EX-CERCA-FORN-PROD
+			ELSE
+				DISPLAY 'CODICE PRODOTTO: ' CODICE-PROD
+				DISPLAY 'DESCRIZIONE: ' DESCRIZIONE
+				DISPLAY 'QUANTITA: ' QUANTITA
+				DISPLAY 'PREZZO: ' PREZZO ' €'
+				DISPLAY '*************************'
+				DISPLAY ' '
+		WHEN '10'
+			MOVE 1 TO WS-SW-MAG
+			PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+			
+			DISPLAY '* PREMI 9 PER ORDINARE PER DESCRIZIONE'
+			DISPLAY '* PREMI 10 PER ORDINARE PER CODICE'
+			DISPLAY '* PREMI 5 PER USCIRE'
+			ACCEPT SCELTA 
+			DISPLAY ' '
+			    
+			IF SCELTA = 9
+				PERFORM ORDINAMENTO-DESCR THRU EX-ORDINAMENTO-DESCR
+				PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+			ELSE IF SCELTA = 10
+				PERFORM ORDINAMENTO-COD THRU EX-ORDINAMENTO-COD
+				PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+			ELSE
+				PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+			END-IF
+		WHEN OTHER
+			DISPLAY 'ERRORE: ' WS-EOF1
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-PRODOTTO
+			STOP RUN
+	END-EVALUATE
+
+	.
+
+EX-LETTURA-FILE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* LETTURA FILE TEMPORANEO ORDINATO
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+LETTURA-FILE-TEMP.
+
+    READ FILE-MAGAZZINO-TEMP
+
+    EVALUATE WS-EOF2
+        WHEN '00'
+        WHEN '04'
+            DISPLAY 'CODICE PRODOTTO: ' CODICE-PROD-TEMP
+            DISPLAY 'DESCRIZIONE: '     DESCRIZIONE-TEMP
+            DISPLAY 'QUANTITA: '        QUANTITA-TEMP
+            DISPLAY 'PREZZO: '          PREZZO-TEMP ' €'
+            DISPLAY '*************************'
+            DISPLAY ' '
+        WHEN '10'
+            MOVE 1 TO WS-SW-MAG
+        WHEN OTHER
+            DISPLAY 'ERRORE: ' WS-EOF2
+            DISPLAY 'ERRORE NELLA LETTURA DEL FILE TEMP'
+            STOP RUN
+    END-EVALUATE
+
+    .
+
+EX-LETTURA-FILE-TEMP.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE FORNITORI
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETTURA-FILE-FORN.
+    
+	READ FILE-FORNITORI
+
+	EVALUATE WS-EOF4
+		WHEN '00'
+		WHEN '04'
+            DISPLAY 'CODICE FORNITORE: ' CODICE-FORN
+            DISPLAY 'NOME FORNITORE: ' NOME-FORN
+            DISPLAY 'NUM. TELEFONO: ' TELEFONO-FORN
+            DISPLAY 'CITTA'': ' CITTA-FORN
+            DISPLAY '*************************'
+            DISPLAY ' '
+		WHEN '10'
+			MOVE 1 TO WS-SW-FOR
+			PERFORM CHIUSURA-FILE-FORN THRU EX-CHIUSURA-FILE-FORN
+			PERFORM OPT-MENU-FORNITORI THRU EX-OPT-MENU-FORNITORI
+		WHEN OTHER
+			DISPLAY 'ERRORE: ' WS-EOF4
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-FORNITORI
+			STOP RUN
+	END-EVALUATE
+
+.
+
+EX-LETTURA-FILE-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE MAGAZZINO PER FARE LA RICERCA
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETTURA-RICERCA.
+
+	READ FILE-MAGAZZINO
+
+	EVALUATE WS-EOF1
+		WHEN '00'
+		WHEN '04'
+			IF WS-COD-PROD = CODICE-PROD
+				DISPLAY ' '
+				DISPLAY '* PRODOTTO TROVATO'
+				DISPLAY ' '
+                DISPLAY 'DESCRIZIONE: ' DESCRIZIONE
+                DISPLAY 'QUANTITA: ' QUANTITA
+                DISPLAY 'PREZZO : ' PREZZO ' €'
+                DISPLAY '*************************'
+                DISPLAY ' '
+			    DISPLAY '* FORNITORE * : ' 
+            
+                PERFORM CERCA-FORN-PROD THRU EX-CERCA-FORN-PROD
+				
+				IF SCELTA = 3 AND QUANTITA < 100
+                    DISPLAY '*ATTENZIONE*: SCORTE INFERIORI A 100 PEZZI'
+					DISPLAY ' '
+                END-IF
+                
+                PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+                
+				MOVE 1 TO WS-SW-MAG
+				
+                IF SCELTA = 3    
+                    DISPLAY ' '
+                    PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+	            ELSE IF SCELTA = 6
+	                PERFORM CONFERMA-MODIFICA THRU EX-CONFERMA-MODIFICA
+	            ELSE
+	                PERFORM CONFERMA-ELIMINAZIONE THRU EX-CONFERMA-ELIMINAZIONE
+	            END-IF
+	            
+			END-IF
+		WHEN '10'
+			MOVE 1 TO WS-SW-MAG
+			DISPLAY ' '
+			DISPLAY 'PRODOTTO NON PRESENTE'
+			DISPLAY ' '
+			PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+            PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+		WHEN OTHER
+			DISPLAY 'ERRORE: ' WS-EOF1
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-PRODOTTO
+			STOP RUN
+	END-EVALUATE
+
+	.
+
+EX-LETTURA-RICERCA.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE FORNITORI PER FARE LA RICERCA
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETTURA-RICERCA-FORN.
+
+	READ FILE-FORNITORI
+
+	EVALUATE WS-EOF4
+		WHEN '00'
+		WHEN '04'
+			IF WS-COD-FORN = CODICE-FORN
+				DISPLAY ' '
+				DISPLAY '* FORNITORE TROVATO'
+				DISPLAY ' '
+                DISPLAY 'NOME FORNITORE: ' NOME-FORN
+                DISPLAY 'NUM. TELEFONO: ' TELEFONO-FORN
+                DISPLAY 'CITTA'': ' CITTA-FORN
+                DISPLAY '*************************'
+                DISPLAY ' '
+                
+                IF SCELTA-FORN = 'R'    
+                    DISPLAY ' '
+                    PERFORM OPT-MENU-FORNITORI THRU EX-OPT-MENU-FORNITORI
+	            ELSE IF SCELTA-FORN = 'M'
+	                PERFORM CONFERMA-MOD-FORN THRU EX-CONFERMA-MOD-FORN
+	            ELSE IF SCELTA-FORN = 'D'
+	                PERFORM CONFERMA-ELIMINAZIONE-FORN THRU EX-CONFERMA-ELIMINAZIONE-FORN
+	            END-IF
+				
+				MOVE 1 TO WS-SW-FOR
+			END-IF
+		WHEN '10'
+			MOVE 1 TO WS-SW-FOR
+			DISPLAY ' '
+			DISPLAY '* FORNITORE NON PRESENTE'
+			DISPLAY ' '
+			PERFORM CHIUSURA-FILE-FORN THRU EX-CHIUSURA-FILE-FORN
+            PERFORM OPT-MENU-FORNITORI THRU EX-OPT-MENU-FORNITORI
+		WHEN OTHER
+			DISPLAY 'ERRORE: ' WS-EOF4
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-FORNITORI
+			STOP RUN
+	END-EVALUATE
+
+	.
+
+EX-LETTURA-RICERCA-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE FORNITORI PER ASSOCIARE IL PRODOTTO AL FORNITORE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETTURA-FORN-PROD.
+
+READ FILE-FORNITORI
+
+	MOVE CODICE-FORN-P TO WS-COD-FORN
+
+	EVALUATE WS-EOF3
+		WHEN '00'
+		WHEN '04'
+			IF WS-COD-FORN = CODICE-FORN
+				IF SCELTA = 11
+					MOVE NOME-FORN TO WS-NOME-FORN-OU
+					MOVE 1 TO WS-SW-FOR
+				ELSE
+				    DISPLAY 'NOME FORNITORE: ' NOME-FORN
+					DISPLAY 'NUM. TELEFONO: ' TELEFONO-FORN
+					DISPLAY 'CITTA'': ' CITTA-FORN
+					DISPLAY '*************************'
+					DISPLAY '*************************'
+					DISPLAY ' '
+                
+					MOVE 1 TO WS-SW-FOR
+				END-IF
+			END-IF
+		WHEN '10'
+			MOVE 1 TO WS-SW-FOR
+			DISPLAY ' '
+			DISPLAY '* FORNITORE NON PRESENTE'
+			DISPLAY ' '
+			PERFORM CHIUSURA-FILE-FORN THRU EX-CHIUSURA-FILE-FORN
+            PERFORM OPT-MENU-FORNITORI THRU EX-OPT-MENU-FORNITORI
+		WHEN OTHER
+			DISPLAY 'ERRORE: ' WS-EOF3
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-FORNITORI
+			STOP RUN
+	END-EVALUATE
+
+    .
+    
+EX-LETTURA-FORN-PROD.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE MAGAZZINO PER FARE LA RICERCA PER DESCRIZIONE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETT-DESCRIZIONE.
+    
+    READ FILE-MAGAZZINO
+    
+    EVALUATE WS-EOF1
+        WHEN '00'
+        WHEN '04'
+            IF WS-DESCR-INPUT = DESCRIZIONE
+				DISPLAY ' '
+				DISPLAY '* PRODOTTO TROVATO'
+				DISPLAY ' '
+                DISPLAY 'DESCRIZIONE: ' DESCRIZIONE
+                DISPLAY 'QUANTITA: ' QUANTITA
+                DISPLAY 'PREZZO : ' PREZZO ' €'
+				DISPLAY ' '
+			    DISPLAY '* FORNITORE * : ' 
+            
+                PERFORM CERCA-FORN-PROD THRU EX-CERCA-FORN-PROD
+                
+                MOVE 'Y' TO WS-FLAG
+                MOVE 1 TO WS-SW-MAG
+    
+                PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+            END-IF
+        WHEN '10'
+            MOVE 'N' TO WS-FLAG
+            MOVE 1 TO WS-SW-MAG
+            DISPLAY ' '
+			DISPLAY '* PRODOTTO NON PRESENTE'
+			DISPLAY ' '
+			PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+            PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+        WHEN OTHER
+            DISPLAY 'ERRORE: ' WS-EOF1
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-PRODOTTO
+    END-EVALUATE
+
+    .
+    
+EX-LETT-DESCRIZIONE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE MAGAZZINO PER CALCOLARE IL VALORE DEL MAGAZZINO
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETTURA-VALORE.
+    
+READ FILE-MAGAZZINO
+
+EVALUATE WS-EOF1
+    WHEN '00'
+    WHEN '04'
+			*>VALORE = QUANTITA * PREZZO UNITARIO
+            COMPUTE VALORE-PRODOTTO = QUANTITA * PREZZO
+            
+            ADD VALORE-PRODOTTO TO VALORE-TOTALE
+    WHEN '10'
+        MOVE 1 TO WS-SW-MAG
+        DISPLAY 'VALORE TOTALE: ' VALORE-TOTALE ' €'
+        DISPLAY ' '
+        PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+        PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+    WHEN OTHER
+        DISPLAY 'ERRORE: ' WS-EOF1
+        DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-PRODOTTO
+        STOP RUN
+END-EVALUATE
+
+.
+
+EX-LETTURA-VALORE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE MAGAZZINO PER MODIFICARE LA QUANTITA'
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETTURA-MODIFICA.
+
+	READ FILE-MAGAZZINO
+
+	EVALUATE WS-EOF1
+		WHEN '00'
+		WHEN '04'
+			MOVE REC-PRODOTTO TO REC-PRODOTTO-TEMP
+			IF WS-COD-PROD = CODICE-PROD
+				MOVE WS-QNT-INPUT TO QUANTITA-TEMP
+			END-IF
+			PERFORM SCRITTURA-FILETEMP THRU EX-SCRITTURA-FILETEMP
+		WHEN '10'
+			MOVE 1 TO WS-SW-MAG
+			DISPLAY ' '
+			DISPLAY 'QUANTITA NON MODIFICATO'
+			DISPLAY ' '
+			PERFORM MENU-ACCESSO THRU EX-MENU-ACCESSO
+		WHEN OTHER
+			DISPLAY 'ERRORE: ' WS-EOF1
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-PRODOTTO
+			STOP RUN
+	END-EVALUATE
+
+	.
+	
+EX-LETTURA-MODIFICA.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE FORNITORI PER MODIFCARE UN FORNITORE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETTURA-MODIFICA-FORN.
+
+	READ FILE-FORNITORI
+
+	EVALUATE WS-EOF3
+		WHEN '00'
+		WHEN '04'
+			MOVE REC-FORNITORI TO REC-FORNITORI-TEMP
+			IF WS-COD-FORN = CODICE-FORN
+				MOVE WS-NOME-FORN TO NOME-FORN-TEMP
+				MOVE WS-TEL-FORN TO TELEFONO-FORN-TEMP
+				MOVE WS-CITTA-FORN TO CITTA-FORN-TEMP
+			END-IF
+			PERFORM SCRITTURA-FILETEMP-FORN THRU EX-SCRITTURA-FILETEMP-FORN
+		WHEN '10'
+			MOVE 1 TO WS-SW-FOR
+			DISPLAY ' '
+			DISPLAY 'FORNITORE NON MODIFICATO'
+			DISPLAY ' '
+			PERFORM GESTIONE-FORNITORI THRU EX-GESTIONE-FORNITORI
+		WHEN OTHER
+			DISPLAY 'ERRORE: ' WS-EOF3
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-FORNITORI
+			STOP RUN
+	END-EVALUATE
+
+	.
+	
+EX-LETTURA-MODIFICA-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE MAGAZZINO PER ELIMINARE UN PRODOTTO
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -  
+
+LETTURA-ELIMINA.
+
+	READ FILE-MAGAZZINO
+
+	EVALUATE WS-EOF1
+		WHEN '00'
+		WHEN '04'
+			IF WS-COD-PROD NOT EQUAL CODICE-PROD
+				MOVE REC-PRODOTTO TO REC-PRODOTTO-TEMP
+				PERFORM SCRITTURA-FILETEMP THRU EX-SCRITTURA-FILETEMP
+			END-IF
+		WHEN '10'
+			MOVE 1 TO WS-SW-MAG
+			DISPLAY ' '
+			DISPLAY 'PRODOTTO NON CANCELLATO'
+			DISPLAY ' '
+			PERFORM MENU-ACCESSO THRU EX-MENU-ACCESSO
+		WHEN OTHER
+			DISPLAY 'ERRORE: ' WS-EOF1
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-PRODOTTO
+			STOP RUN
+	END-EVALUATE
+
+	.
+
+EX-LETTURA-ELIMINA.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE FORNITORI PER ELIMINARE UN FORNITORE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETTURA-ELIMINA-FORN.
+
+	READ FILE-FORNITORI
+
+	EVALUATE WS-EOF3
+		WHEN '00'
+		WHEN '04'
+			IF WS-COD-FORN NOT EQUAL CODICE-FORN
+				MOVE REC-FORNITORI TO REC-FORNITORI-TEMP
+				PERFORM SCRITTURA-FILETEMP-EL THRU EX-SCRITTURA-FILETEMP-EL
+			END-IF
+		WHEN '10'
+			MOVE 1 TO WS-SW-FOR
+			DISPLAY ' '
+			DISPLAY 'PRODOTTO NON CANCELLATO'
+			DISPLAY ' '
+			PERFORM GESTIONE-FORNITORI THRU EX-GESTIONE-FORNITORI
+		WHEN OTHER
+			DISPLAY 'ERRORE: ' WS-EOF3
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-FORNITORI
+			STOP RUN
+	END-EVALUATE
+
+	.
+
+EX-LETTURA-ELIMINA-FORN.
+EXIT.
+
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE MAGAZZINO PER STAMPARE IL REPORT DEL MAGAZZINO
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETTURA-REPORT.
+   
+    READ FILE-MAGAZZINO
+    
+    EVALUATE WS-EOF1
+        WHEN '00'
+        WHEN '04'
+		
+			PERFORM CERCA-FORN-PROD THRU EX-CERCA-FORN-PROD
+    
+            MOVE CODICE-PROD TO WS-COD-PROD-OU
+            MOVE DESCRIZIONE TO WS-DESCR-OU
+            MOVE QUANTITA TO WS-QNT-OU 
+            MOVE PREZZO TO WS-PREZZO-OU
+            
+            COMPUTE VALORE-PRODOTTO = QUANTITA * PREZZO
+            MOVE VALORE-PRODOTTO TO WS-VAL-TOT-OU 
+            ADD VALORE-PRODOTTO TO VALORE-TOTALE
+ 
+            DISPLAY ' '
+            DISPLAY WS-RIGA-REPORT
+            DISPLAY ' '
+            MOVE ALL '-' TO WS-TRATT
+            DISPLAY WS-TRATT
+            
+            ADD 1 TO WS-COUNT-PROD
+
+        WHEN '10'
+            MOVE 1 TO WS-SW-MAG
+			
+			DISPLAY ' '
+			DISPLAY 'CONTATORE PRODOTTI: ' WS-COUNT-PROD
+			DISPLAY ' '
+			DISPLAY 'VALORE TOTALE MAGAZZINO: ' VALORE-TOTALE ' €'
+			DISPLAY ' '
+            MOVE ALL '=' TO WS-AST
+            DISPLAY WS-AST
+            DISPLAY ' '
+            PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+            PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+        WHEN OTHER
+            DISPLAY 'ERRORE: ' WS-EOF1
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-PRODOTTO
+    END-EVALUATE
+    
+    .
+
+EX-LETTURA-REPORT.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* LETTURA DEL FILE MAGAZZINO PER CONFRONTARE DUE PRODOTTI CON CODICE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+LETTURA-CONFRONTO.
+
+    READ FILE-MAGAZZINO
+    
+    EVALUATE WS-EOF1
+        WHEN '00'
+        WHEN '04'
+                IF WS-CERCA1 = CODICE-PROD
+                    
+                    MOVE CODICE-PROD TO WS-COD1
+                    MOVE DESCRIZIONE TO WS-DESCR1
+                    MOVE QUANTITA TO WS-QNT1
+                    MOVE PREZZO TO WS-PREZZO1
+
+                    MOVE 'Y' TO WS-TROVATO1
+                END-IF
+                
+                IF WS-CERCA2 = CODICE-PROD
+                
+                    MOVE CODICE-PROD TO WS-COD2
+                    MOVE DESCRIZIONE TO WS-DESCR2
+                    MOVE QUANTITA TO WS-QNT2
+                    MOVE PREZZO TO WS-PREZZO2
+                
+                    MOVE 'Y' TO WS-TROVATO2
+                END-IF 
+    
+        WHEN '10'
+            MOVE 1 TO WS-SW-MAG
+            PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+
+                DISPLAY ' '            
+                DISPLAY '-- CONFRONTO PRODOTTI --'
+                DISPLAY ' '
+                DISPLAY '---------------------------------------'
+                DISPLAY 'CODICE PRODOTTO: ' WS-COD1 
+                DISPLAY 'DESCRIZIONE: ' WS-DESCR1 
+                DISPLAY 'QUANTITA: ' WS-QNT1 
+                DISPLAY 'PREZZO: ' WS-PREZZO1 ' €' 
+                DISPLAY '---------------------------------------'
+                DISPLAY 'CODICE PRODOTTO: '  WS-COD2
+                DISPLAY 'DESCRIZIONE: '  WS-DESCR2
+                DISPLAY 'QUANTITA: '  WS-QNT2
+                DISPLAY 'PREZZO: '  WS-PREZZO2 ' €'
+                DISPLAY '---------------------------------------'
+                
+                IF WS-PREZZO1 > WS-PREZZO2
+                    DISPLAY '-- PREZZO PIU''CONVENIENTE: ' WS-PREZZO2 ' €'
+                ELSE 
+                    DISPLAY '-- PREZZO PIU''CONVENIENTE: ' WS-PREZZO1 ' €'
+                END-IF
+                
+                IF WS-QNT1 > WS-QNT2
+                    DISPLAY '-- MAGGIOR DISPONIBILITA'': ' WS-QNT1 ' PEZZI'
+                ELSE
+                    DISPLAY '-- MAGGIOR DISPONIBILITA'': ' WS-QNT2 ' PEZZI'
+                END-IF
+                    
+                DISPLAY ' '
+            PERFORM OPT-MENU-PRINCIPALE THRU EX-OPT-MENU-PRINCIPALE
+        WHEN OTHER
+            DISPLAY 'ERRORE: ' WS-EOF1
+			DISPLAY 'ERRORE NELLA LETTURA DEL FILE: ' REC-PRODOTTO
+    END-EVALUATE
+
+    .
+    
+EX-LETTURA-CONFRONTO.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* SCRITTURA DEL FILE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+SCRITTURA-FILE.
+
+	WRITE REC-PRODOTTO
+		EVALUATE WS-EOF1 
+			WHEN '00' 
+				DISPLAY ' '
+				DISPLAY '* PRODOTTO REGISTRATO'
+				DISPLAY ' '
+			WHEN OTHER
+				DISPLAY '* ERRORE SCRITTURA REC-PRODOTTO'
+				DISPLAY '* ERRORE: ' WS-EOF1 
+				STOP RUN
+		END-EVALUATE
+		
+	.
+
+EX-SCRITTURA-FILE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+SCRITTURA-FILE-FORN.
+
+	WRITE REC-FORNITORI
+		EVALUATE WS-EOF3 
+			WHEN '00' 
+				DISPLAY ' '
+				DISPLAY '* FORNITORE REGISTRATO'
+				DISPLAY ' '
+			WHEN OTHER
+				DISPLAY '* ERRORE SCRITTURA REC-FORNITORI'
+				DISPLAY '* ERRORE: ' WS-EOF3 
+				STOP RUN
+		END-EVALUATE
+		
+	.
+
+EX-SCRITTURA-FILE-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* SCRITTURA DEI FILE TEMPORANEI
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+SCRITTURA-FILETEMP.
+
+	WRITE REC-PRODOTTO-TEMP
+		EVALUATE WS-EOF2 
+			WHEN '00' 
+				DISPLAY ' '
+				DISPLAY '* QUANTITA MODIFICATO'
+				DISPLAY ' '
+			WHEN OTHER
+				DISPLAY '* ERRORE SCRITTURA REC-PRODOTTO-TEMP'
+				DISPLAY '* ERRORE: ' WS-EOF2 
+				STOP RUN
+		END-EVALUATE
+		
+	.
+
+EX-SCRITTURA-FILETEMP.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+SCRITTURA-FILETEMP-EL.
+
+	WRITE REC-FORNITORI-TEMP
+		EVALUATE WS-EOF4 
+			WHEN '00' 
+				DISPLAY ' '
+				DISPLAY '* FORNITORE ELIMINATO'
+				DISPLAY ' '
+			WHEN OTHER
+				DISPLAY '* ERRORE SCRITTURA REC-FORNITORI-TEMP'
+				DISPLAY '* ERRORE: ' WS-EOF4 
+				STOP RUN
+		END-EVALUATE
+		
+	.
+	
+EX-SCRITTURA-FILETEMP-EL.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+SCRITTURA-FILETEMP-FORN.
+
+	WRITE REC-FORNITORI-TEMP
+		EVALUATE WS-EOF4 
+			WHEN '00' 
+				DISPLAY ' '
+				DISPLAY '* FORNITORE MODIFICATO'
+				DISPLAY ' '
+			WHEN OTHER
+				DISPLAY '* ERRORE SCRITTURA REC-FORNITORI-TEMP'
+				DISPLAY '* ERRORE: ' WS-EOF4 
+				STOP RUN
+		END-EVALUATE
+		
+	.
+	
+EX-SCRITTURA-FILETEMP-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* CHIUSURA DEL FILE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHIUSURA-FILE.
+
+	CLOSE FILE-MAGAZZINO
+		EVALUATE WS-EOF1 
+			WHEN '00'
+				CONTINUE
+			WHEN OTHER
+				DISPLAY '* ERRORE CLOSE FILE-MAGAZZINO'
+				DISPLAY '* ERRORE: ' WS-EOF1
+		END-EVALUATE
+	.
+
+EX-CHIUSURA-FILE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHIUSURA-FILE-FORN.
+
+	CLOSE FILE-FORNITORI
+		EVALUATE WS-EOF3 
+			WHEN '00'
+				CONTINUE
+			WHEN OTHER
+				DISPLAY '* ERRORE CLOSE FILE-FORNITORI'
+				DISPLAY '* ERRORE: ' WS-EOF3
+		END-EVALUATE
+	.
+
+EX-CHIUSURA-FILE-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* CHIUSURA DEL FILE TEMPORANEO
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHIUSURA-FILETEMP.
+
+	CLOSE FILE-MAGAZZINO-TEMP
+		EVALUATE WS-EOF2 
+			WHEN '00'
+				CONTINUE
+			WHEN OTHER
+				DISPLAY '* ERRORE CLOSE FILE-MAGAZZINO-TEMP'
+				DISPLAY '* ERRORE: ' WS-EOF2
+		END-EVALUATE
+	.
+
+EX-CHIUSURA-FILETEMP.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHIUSURA-FILE-FORN-TEMP.
+
+	CLOSE FILE-FORNITORI-TEMP
+		EVALUATE WS-EOF4 
+			WHEN '00'
+				CONTINUE
+			WHEN OTHER
+				DISPLAY '* ERRORE CLOSE FILE-FORNITORI-TEMP'
+				DISPLAY '* ERRORE: ' WS-EOF4
+		END-EVALUATE
+	.
+	
+EX-CHIUSURA-FILE-FORN-TEMP.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* ** CHECK DEI VALORI IN INPUT DALL'UTENTE **
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* CHECK-SCELTA
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-SCELTA.
+
+	PERFORM UNTIL SCELTA >= 1 AND SCELTA <= 13
+	    DISPLAY '* VALORE NON VALIDO'
+	    DISPLAY ' '
+	    DISPLAY 'OPZIONE: '
+	    ACCEPT WS-SCELTA-INPUT
+		MOVE WS-SCELTA-INPUT TO SCELTA
+	    DISPLAY ' '
+	    ADD 1 TO WS-COUNT-ERROR
+	    
+	    IF WS-COUNT-ERROR >= 3
+	        DISPLAY '* NUMERO DI TENTATIVI SUPERATO *'
+	        DISPLAY '* IL PROGRAMMA VERRA''ARRESTATO *'
+	        PERFORM STATISTICHE-FINALI THRU EX-STATISTICHE-FINALI
+	        STOP RUN
+	    END-IF
+	END-PERFORM
+
+    MOVE 0 TO WS-COUNT-ERROR
+
+		EVALUATE SCELTA
+			WHEN 1
+				PERFORM INSERISCI-PRODOTTO THRU EX-INSERISCI-PRODOTTO
+			WHEN 2
+				PERFORM VISUALIZZA-PRODOTTI THRU EX-VISUALIZZA-PRODOTTI
+			WHEN 3
+				PERFORM CERCA-PRODOTTO THRU EX-CERCA-PRODOTTO
+			WHEN 4
+				PERFORM CALCOLA-VALORE THRU EX-CALCOLA-VALORE
+			WHEN 5
+				PERFORM STATISTICHE-FINALI THRU EX-STATISTICHE-FINALI
+				STOP RUN
+			WHEN 6
+		        PERFORM MODIFICA-QUANTITA THRU EX-MODIFICA-QUANTITA
+			WHEN 7
+		        PERFORM ELIMINA-PRODOTTO THRU EX-ELIMINA-PRODOTTO
+			WHEN 8
+		        PERFORM RICERCA-DESCRIZIONE THRU EX-RICERCA-DESCRIZIONE
+			WHEN 11
+		        PERFORM STAMPA-REPORT THRU EX-STAMPA-REPORT
+			WHEN 12
+		        PERFORM CONFRONTA-PRODOTTI THRU EX-CONFRONTA-PRODOTTI
+			WHEN 13
+		        PERFORM GESTIONE-FORNITORI THRU EX-GESTIONE-FORNITORI
+			WHEN OTHER 
+				DISPLAY '* ERRORE: IL NUMERO DEVE ESSERE COMPRESO TRA 1 E 13'
+		END-EVALUATE 
+
+	.
+
+EX-CHECK-SCELTA.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+* CHECK SCELTA-FORN
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+CHECK-SCELTA-FORN.
+
+    PERFORM UNTIL SCELTA-FORN = 'I' OR SCELTA-FORN = 'V' OR
+                  SCELTA-FORN = 'R' OR SCELTA-FORN = 'M' OR
+                  SCELTA-FORN = 'D' OR SCELTA-FORN = 'E'
+				  
+        IF SCELTA-FORN IS EQUAL SPACES
+            DISPLAY '* IL CAMPO NON PUO ESSERE VUOTO'
+        ELSE IF SCELTA-FORN IS NOT ALPHABETIC
+            DISPLAY '* IL CAMPO DEVE ESSERE ALFABETICO'
+        ELSE
+            DISPLAY '* VALORE NON VALIDO *'
+            DISPLAY ' '
+        END-IF
+		
+        PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'OPZIONE: '
+        ACCEPT SCELTA-FORN
+        DISPLAY ' '
+    END-PERFORM
+	
+    MOVE 0 TO WS-COUNT-ERROR
+	
+   	EVALUATE SCELTA-FORN
+	    WHEN 'I'
+		    PERFORM INSERISCI-FORNITORE THRU EX-INSERISCI-FORNITORE
+	    WHEN 'V'
+		    PERFORM VISUALIZZA-FORNITORI THRU EX-VISUALIZZA-FORNITORI
+	    WHEN 'R'
+		    PERFORM CERCA-FORNITORE THRU EX-CERCA-FORNITORE
+		WHEN 'M'
+		    PERFORM MODIFICA-FORNITORE THRU EX-MODIFICA-FORNITORE
+		WHEN 'D'
+		    PERFORM ELIMINA-FORNITORE THRU EX-ELIMINA-FORNITORE
+	    WHEN 'E'
+		    PERFORM MENU-ACCESSO THRU EX-MENU-ACCESSO
+    END-EVALUATE
+    .
+
+EX-CHECK-SCELTA-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* CHECK INPUT CLIENTE
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-CODICE-PROD.
+
+    IF WS-COD-PROD IS EQUAL SPACES
+        DISPLAY '* IL CAMPO NON PUO ESSERE VUOTO'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'CODICE PRODOTTO: ' 
+        ACCEPT WS-COD-PROD
+		PERFORM CHECK-CODICE-PROD THRU EX-CHECK-CODICE-PROD
+	ELSE IF WS-COD-PROD IS NOT NUMERIC
+		DISPLAY '* IL CAMPO DEVE ESSERE NUMERICO'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'CODICE PRODOTTO: ' 
+        ACCEPT WS-COD-PROD
+		PERFORM CHECK-CODICE-PROD THRU EX-CHECK-CODICE-PROD
+	ELSE IF WS-COD-PROD IS EQUAL '00000'
+		DISPLAY '* IL CAMPO NON DEVE ESSERE ZERO'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'CODICE PRODOTTO: ' 
+        ACCEPT WS-COD-PROD
+		PERFORM CHECK-CODICE-PROD THRU EX-CHECK-CODICE-PROD
+	ELSE
+		MOVE 0 TO WS-COUNT-ERROR
+		MOVE WS-COD-PROD TO CODICE-PROD
+    END-IF
+
+	.        
+
+
+EX-CHECK-CODICE-PROD.
+EXIT.
+
+*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-COD-FORN.
+
+IF WS-COD-FORN IS EQUAL SPACES
+        DISPLAY '* IL CAMPO NON PUO ESSERE VUOTO'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'CODICE FORNITORE: ' 
+        ACCEPT WS-COD-FORN 
+		PERFORM CHECK-COD-FORN THRU EX-CHECK-COD-FORN
+	ELSE IF WS-COD-FORN IS NOT NUMERIC
+		DISPLAY '* IL CAMPO DEVE ESSERE NUMERICO'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'CODICE FORNITORE: ' 
+        ACCEPT WS-COD-FORN 
+		PERFORM CHECK-COD-FORN THRU EX-CHECK-COD-FORN
+	ELSE IF WS-COD-FORN IS EQUAL '00000'
+		DISPLAY '* IL CAMPO NON DEVE ESSERE ZERO'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'CODICE FORNITORE: ' 
+        ACCEPT WS-COD-FORN 
+		PERFORM CHECK-COD-FORN THRU EX-CHECK-COD-FORN
+	ELSE
+		MOVE 0 TO WS-COUNT-ERROR
+		MOVE WS-COD-FORN TO CODICE-FORN
+    END-IF
+
+    .
+    
+EX-CHECK-COD-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-COUNT-ERROR.
+
+	ADD 1 TO WS-COUNT-ERROR
+	IF WS-COUNT-ERROR >= 3
+		DISPLAY '* HAI SUPERATO IL LIMITE DI TENTATIVI'
+		DISPLAY ' '
+        PERFORM MENU-ACCESSO THRU EX-MENU-ACCESSO
+	END-IF
+	
+	.
+
+EX-CHECK-COUNT-ERROR.
+EXIT.
+
+*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-COUNT-ERROR-FORN.
+
+	ADD 1 TO WS-COUNT-ERROR
+	IF WS-COUNT-ERROR >= 3
+		DISPLAY '* HAI SUPERATO IL LIMITE DI TENTATIVI'
+		DISPLAY ' '
+        PERFORM GESTIONE-FORNITORI THRU EX-GESTIONE-FORNITORI
+	END-IF
+	
+	.
+
+EX-CHECK-COUNT-ERROR-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+CHECK-OPT.
+
+    IF WS-OPT = 'Y'
+        CONTINUE
+    ELSE IF WS-OPT = 'N'
+        DISPLAY ' '
+        IF SCELTA-FORN = 'D' OR SCELTA-FORN = 'M'
+            PERFORM GESTIONE-FORNITORI THRU EX-GESTIONE-FORNITORI
+        ELSE
+            PERFORM MENU-ACCESSO THRU EX-MENU-ACCESSO
+        END-IF
+        DISPLAY ' '
+    END-IF
+    .
+
+EX-CHECK-OPT.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-DESCR-PROD.
+
+    IF WS-DESCR-INPUT IS EQUAL SPACES 
+        DISPLAY '* IL CAMPO NON PUO ESSERE VUOTO'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'DESCRIZIONE: ' 
+        ACCEPT WS-DESCR-INPUT
+		PERFORM CHECK-DESCR-PROD THRU EX-CHECK-DESCR-PROD
+	ELSE IF WS-DESCR-INPUT IS NOT ALPHABETIC
+		DISPLAY '* IL CAMPO DEVE ESSERE ALFABETICO'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'DESCRIZIONE: ' 
+        ACCEPT WS-DESCR-INPUT
+		PERFORM CHECK-DESCR-PROD THRU EX-CHECK-DESCR-PROD
+	ELSE IF
+		FUNCTION LENGTH(WS-DESCR-INPUT) < 3
+		DISPLAY '* IL NOME E'' TROPPO CORTO (MIN 3 CARATTERI)'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+		DISPLAY 'DESCRIZIONE: '
+		ACCEPT WS-DESCR-INPUT
+		PERFORM CHECK-DESCR-PROD THRU EX-CHECK-DESCR-PROD
+	ELSE
+	    MOVE 0 TO WS-COUNT-ERROR
+		MOVE WS-DESCR-INPUT TO DESCRIZIONE
+    END-IF
+	
+	.        
+
+EX-CHECK-DESCR-PROD.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-QNT-PROD.
+
+    IF WS-QNT-INPUT IS EQUAL SPACES 
+        DISPLAY '* IL CAMPO NON PUO ESSERE VUOTO'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'QUANTITA PRODOTTO: ' 
+        ACCEPT WS-QNT-INPUT
+		PERFORM CHECK-QNT-PROD THRU EX-CHECK-QNT-PROD
+	ELSE IF WS-QNT-INPUT IS NOT NUMERIC
+		DISPLAY '* IL CAMPO DEVE ESSERE NUMERICO'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'QUANTITA PRODOTTO: ' 
+        ACCEPT WS-QNT-INPUT
+		PERFORM CHECK-QNT-PROD THRU EX-CHECK-QNT-PROD
+	ELSE IF WS-QNT-INPUT IS EQUAL '00000'
+		DISPLAY '* IL CAMPO NON DEVE ESSERE ZERO'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'QUANTITA PRODOTTO: ' 
+        ACCEPT WS-QNT-INPUT
+		PERFORM CHECK-QNT-PROD THRU EX-CHECK-QNT-PROD
+	ELSE
+		MOVE 0 TO WS-COUNT-ERROR
+		MOVE WS-QNT-INPUT TO QUANTITA
+    END-IF
+
+	.        
+
+
+EX-CHECK-QNT-PROD.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-PREZZO-PROD.
+
+    IF WS-PREZZO-INPUT IS EQUAL SPACES 
+        DISPLAY '* IL CAMPO NON PUO ESSERE VUOTO'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'PREZZO € : ' 
+        ACCEPT WS-PREZZO-INPUT
+		PERFORM CHECK-PREZZO-PROD THRU EX-CHECK-PREZZO-PROD
+	ELSE IF WS-PREZZO-INPUT IS NOT NUMERIC
+		DISPLAY '* IL CAMPO DEVE ESSERE NUMERICO'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'PREZZO € : ' 
+        ACCEPT WS-PREZZO-INPUT
+		PERFORM CHECK-PREZZO-PROD THRU EX-CHECK-PREZZO-PROD
+	ELSE IF WS-PREZZO-INPUT IS EQUAL '00000'
+		DISPLAY '* IL CAMPO NON DEVE ESSERE ZERO'
+		PERFORM CHECK-COUNT-ERROR THRU EX-CHECK-COUNT-ERROR
+        DISPLAY 'PREZZO € : ' 
+        ACCEPT WS-PREZZO-INPUT
+		PERFORM CHECK-PREZZO-PROD THRU EX-CHECK-PREZZO-PROD
+	ELSE
+		MOVE 0 TO WS-COUNT-ERROR
+		MOVE WS-PREZZO-INPUT TO PREZZO
+    END-IF
+
+	.        
+
+
+EX-CHECK-PREZZO-PROD.
+EXIT.
+
+*>- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-NOME-FORN.
+
+    IF WS-NOME-FORN IS EQUAL SPACES
+        DISPLAY '* IL CAMPO NON PUO ESSERE VUOTO'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'NOME FORNITORE: ' 
+        ACCEPT WS-NOME-FORN
+		PERFORM CHECK-NOME-FORN THRU EX-CHECK-NOME-FORN
+	ELSE IF WS-NOME-FORN IS NOT ALPHABETIC
+		DISPLAY '* IL CAMPO DEVE ESSERE ALFABETICO'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'NOME FORNITORE: ' 
+        ACCEPT WS-NOME-FORN
+		PERFORM CHECK-NOME-FORN THRU EX-CHECK-NOME-FORN
+	ELSE IF
+		FUNCTION LENGTH(WS-DESCR-INPUT) < 3
+		DISPLAY '* IL NOME E'' TROPPO CORTO (MIN 3 CARATTERI)'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'NOME FORNITORE: ' 
+        ACCEPT WS-NOME-FORN
+		PERFORM CHECK-NOME-FORN THRU EX-CHECK-NOME-FORN
+	ELSE
+	    MOVE 0 TO WS-COUNT-ERROR
+		MOVE WS-NOME-FORN TO NOME-FORN
+    END-IF
+	
+	.        
+
+EX-CHECK-NOME-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-TEL-FORN.
+
+    IF WS-TEL-FORN SPACES
+        DISPLAY '* IL CAMPO NON PUO ESSERE VUOTO'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'NUM. TELEFONO: ' 
+        ACCEPT WS-TEL-FORN
+		PERFORM CHECK-TEL-FORN THRU EX-CHECK-TEL-FORN
+	ELSE IF WS-TEL-FORN IS NOT NUMERIC
+		DISPLAY '* IL CAMPO DEVE ESSERE NUMERICO'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'NUM. TELEFONO: ' 
+        ACCEPT WS-TEL-FORN
+		PERFORM CHECK-TEL-FORN THRU EX-CHECK-TEL-FORN
+	ELSE IF WS-TEL-FORN IS EQUAL '00000'
+		DISPLAY '* IL CAMPO NON DEVE ESSERE ZERO'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'NUM. TELEFONO: ' 
+        ACCEPT WS-TEL-FORN
+		PERFORM CHECK-TEL-FORN THRU EX-CHECK-TEL-FORN
+	ELSE
+	    MOVE 0 TO WS-COUNT-ERROR
+		MOVE WS-TEL-FORN TO TELEFONO-FORN
+    END-IF
+	
+	.        
+
+EX-CHECK-TEL-FORN.
+EXIT.
+
+*>- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-CITTA-FORN.
+
+    IF WS-CITTA-FORN IS EQUAL ZEROES OR SPACES
+        DISPLAY '* IL CAMPO NON PUO ESSERE VUOTO'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'CITTA'': ' 
+        ACCEPT WS-CITTA-FORN
+		PERFORM CHECK-CITTA-FORN THRU EX-CHECK-CITTA-FORN
+	ELSE IF WS-NOME-FORN IS NOT ALPHABETIC
+		DISPLAY '* IL CAMPO DEVE ESSERE ALFABETICO'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'CITTA'': ' 
+        ACCEPT WS-CITTA-FORN
+		PERFORM CHECK-CITTA-FORN THRU EX-CHECK-CITTA-FORN
+	ELSE IF
+		FUNCTION LENGTH(WS-DESCR-INPUT) < 3
+		DISPLAY '* IL NOME E'' TROPPO CORTO (MIN 3 CARATTERI)'
+		PERFORM CHECK-COUNT-ERROR-FORN THRU EX-CHECK-COUNT-ERROR-FORN
+        DISPLAY 'CITTA'': ' 
+        ACCEPT WS-CITTA-FORN
+		PERFORM CHECK-CITTA-FORN THRU EX-CHECK-CITTA-FORN
+	ELSE
+	    MOVE 0 TO WS-COUNT-ERROR
+		MOVE WS-CITTA-FORN TO CITTA-FORN
+    END-IF
+	
+	.        
+
+EX-CHECK-CITTA-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-DUPLICATO.
+
+  MOVE 'Y' TO WS-FLAG
+    
+    PERFORM UNTIL WS-FLAG = 'N'
+    MOVE 'N' TO WS-FLAG
+    MOVE 0   TO WS-SW-MAG
+
+        PERFORM APERTURA-FILE THRU EX-APERTURA-FILE
+
+        PERFORM UNTIL WS-SW-MAG = 1
+            READ FILE-MAGAZZINO
+                AT END
+                    MOVE 1 TO WS-SW-MAG
+                NOT AT END
+                    IF WS-COD-PROD = CODICE-PROD 
+                        DISPLAY ' '
+                        DISPLAY '* ERRORE: CODICE PRODOTTO GIA'' ESISTENTE'
+                        DISPLAY ' '
+                        MOVE 'Y' TO WS-FLAG
+                        MOVE 1  TO WS-SW-MAG
+					    DISPLAY 'CODICE PRODOTTO: ' 
+                        ACCEPT WS-COD-PROD 
+                        PERFORM CHECK-CODICE-PROD THRU EX-CHECK-CODICE-PROD
+                    END-IF
+            END-READ
+        END-PERFORM
+
+        PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+    END-PERFORM
+	
+	
+	.
+	
+EX-CHECK-DUPLICATO.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CHECK-DUPLICATO-FORN.
+
+    MOVE 'Y' TO WS-FLAG
+    
+    PERFORM UNTIL WS-FLAG = 'N'
+    MOVE 'N' TO WS-FLAG
+    MOVE 0   TO WS-SW-FOR
+
+        PERFORM APERTURA-FILE-FORN THRU EX-APERTURA-FILE-FORN
+
+        PERFORM UNTIL WS-SW-FOR = 1
+            READ FILE-FORNITORI
+                AT END
+                    MOVE 1 TO WS-SW-FOR
+                NOT AT END
+                    IF WS-COD-FORN = CODICE-FORN
+                        DISPLAY ' '
+                        DISPLAY '* ERRORE: CODICE PRODOTTO GIA'' ESISTENTE'
+                        DISPLAY ' '
+                        MOVE 'Y' TO WS-FLAG
+                        MOVE 1  TO WS-SW-FOR
+					    DISPLAY 'CODICE FORNITORE: ' 
+                        ACCEPT WS-COD-FORN
+                        PERFORM CHECK-COD-FORN THRU EX-CHECK-COD-FORN
+                    END-IF
+            END-READ
+        END-PERFORM
+
+        PERFORM CHIUSURA-FILE-FORN THRU EX-CHIUSURA-FILE-FORN
+    END-PERFORM
+	
+	.
+	
+EX-CHECK-DUPLICATO-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+OPT-MENU-PRINCIPALE.
+
+		DISPLAY 'PREMI 5 PER USCIRE'
+		ACCEPT SCELTA 
+		DISPLAY ' '
+			    
+		IF SCELTA = 5
+		    PERFORM MENU-ACCESSO THRU EX-MENU-ACCESSO
+	    END-IF
+	    
+	    .
+
+EX-OPT-MENU-PRINCIPALE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+OPT-MENU-FORNITORI.
+
+		DISPLAY 'PREMI "E" PER USCIRE'
+		ACCEPT SCELTA-FORN 
+		DISPLAY ' '
+			    
+		IF SCELTA-FORN = 'E'
+		    PERFORM GESTIONE-FORNITORI THRU EX-GESTIONE-FORNITORI
+	    END-IF
+	    
+	    .
+
+EX-OPT-MENU-FORNITORI.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CONFERMA-MODIFICA.
+
+	    DISPLAY ' '
+	    DISPLAY '* VUOI PROSEGUIRE CON LA MODIFICA  QUANTITA'' ? [Y/N]'
+		ACCEPT WS-OPT
+        DISPLAY ' '
+                    
+        PERFORM CHECK-OPT THRU EX-CHECK-OPT
+    
+        IF WS-OPT NOT EQUAL 'Y' AND WS-OPT NOT EQUAL 'N'
+            DISPLAY ' '
+			DISPLAY '* INSERIRE UN VALORE : Y/N'
+			ACCEPT WS-OPT 
+			PERFORM CHECK-OPT THRU EX-CHECK-OPT 
+        END-IF
+                    
+			DISPLAY ' '
+			DISPLAY 'MODIFICA QUANTITA'
+			ACCEPT WS-QNT-INPUT 
+			PERFORM CHECK-QNT-PROD THRU EX-CHECK-QNT-PROD
+			DISPLAY ' '
+     
+	    IF WS-OPT IS EQUAL 'Y'
+			PERFORM APERTURA-FILEIN THRU EX-APERTURA-FILEIN
+			PERFORM APERTURA-FILETEMP THRU EX-APERTURA-FILETEMP
+			
+			MOVE 0 TO WS-SW-MAG
+			PERFORM LETTURA-MODIFICA THRU EX-LETTURA-MODIFICA
+					UNTIL WS-SW-MAG= 1
+					
+			PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+			PERFORM CHIUSURA-FILETEMP THRU EX-CHIUSURA-FILETEMP					
+			DISPLAY ' '
+			DISPLAY 'QUANTITA AGGIORNATA'
+			DISPLAY ' '
+	    END-IF
+
+	.
+	
+EX-CONFERMA-MODIFICA.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CONFERMA-MOD-FORN.
+
+        DISPLAY ' '
+	    DISPLAY '* VUOI PROSEGUIRE CON LA MODIFICA FORNITORE? [Y / N]'
+	    ACCEPT WS-OPT 
+        DISPLAY ' '
+                    
+        PERFORM CHECK-OPT THRU EX-CHECK-OPT
+    
+        IF WS-OPT NOT EQUAL 'Y' AND WS-OPT NOT EQUAL 'N'
+            DISPLAY ' '
+            DISPLAY '* INSERIRE UN VALORE : Y / N'
+            ACCEPT WS-OPT 
+            PERFORM CHECK-OPT THRU EX-CHECK-OPT 
+        END-IF
+                    
+        DISPLAY 'MODIFICA NOME'
+	    ACCEPT WS-NOME-FORN 
+	    PERFORM CHECK-NOME-FORN THRU EX-CHECK-NOME-FORN
+	    DISPLAY ' '
+    
+	    DISPLAY 'MODIFICA NUM. TELEFONO'
+	    ACCEPT WS-TEL-FORN 
+	    PERFORM CHECK-TEL-FORN THRU EX-CHECK-TEL-FORN
+	    DISPLAY ' '
+    
+	    DISPLAY 'MODIFICA CITTA'
+	    ACCEPT WS-CITTA-FORN 
+	    PERFORM CHECK-CITTA-FORN THRU EX-CHECK-CITTA-FORN
+	    DISPLAY ' '
+
+     
+	   IF WS-OPT IS EQUAL 'Y' 
+			PERFORM APERTURA-FILE-FORN THRU EX-APERTURA-FILE-FORN
+			PERFORM APERTURA-FILE-FORN-TEMP THRU EX-APERTURA-FILE-FORN-TEMP
+			
+			MOVE 0 TO WS-SW-FOR
+			PERFORM LETTURA-MODIFICA-FORN THRU EX-LETTURA-MODIFICA-FORN
+					UNTIL WS-SW-FOR= 1
+					
+			PERFORM CHIUSURA-FILE-FORN THRU EX-CHIUSURA-FILE-FORN
+			PERFORM CHIUSURA-FILE-FORN-TEMP THRU EX-CHIUSURA-FILE-FORN-TEMP
+			
+            DISPLAY ' '
+            DISPLAY '* FORNITORE MODIFICATO'
+            DISPLAY ' '
+	   END-IF
+
+    .
+    
+EX-CONFERMA-MOD-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CONFERMA-ELIMINAZIONE.
+
+    DISPLAY ' '
+    DISPLAY 'VUOI PROSEGUIRE CON CANCELLAZIONE PRODOTTO? [Y / N]' 
+    ACCEPT WS-OPT 
+    
+    PERFORM CHECK-OPT THRU EX-CHECK-OPT
+    
+    IF WS-OPT NOT EQUAL 'Y' AND WS-OPT NOT EQUAL 'N'
+        DISPLAY ' '
+        DISPLAY 'INSERIRE UN VALORE: Y / N'
+        ACCEPT WS-OPT 
+        DISPLAY ' '
+        PERFORM CHECK-OPT THRU EX-CHECK-OPT
+    END-IF
+    
+	IF WS-OPT IS EQUAL 'Y'
+		PERFORM APERTURA-FILEIN THRU EX-APERTURA-FILEIN
+		PERFORM APERTURA-FILETEMP THRU EX-APERTURA-FILETEMP
+		
+		MOVE 0 TO WS-SW-MAG
+		PERFORM LETTURA-ELIMINA THRU EX-LETTURA-ELIMINA
+				UNTIL WS-SW-MAG = 1
+
+		PERFORM CHIUSURA-FILE THRU EX-CHIUSURA-FILE
+		PERFORM CHIUSURA-FILETEMP THRU EX-CHIUSURA-FILETEMP
+		
+		DISPLAY ' '
+		DISPLAY '* PRODOTTO CANCELLATO'
+		DISPLAY ' '
+	END-IF
+
+    .
+
+EX-CONFERMA-ELIMINAZIONE.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+CONFERMA-ELIMINAZIONE-FORN.
+
+    DISPLAY ' '
+    DISPLAY 'VUOI PROSEGUIRE CON CANCELLAZIONE FORNITORE? [Y / N]' 
+    ACCEPT WS-OPT 
+    
+    PERFORM CHECK-OPT THRU EX-CHECK-OPT
+    
+    IF WS-OPT NOT EQUAL 'Y' AND WS-OPT NOT EQUAL 'N'
+        DISPLAY ' '
+        DISPLAY 'INSERIRE UN VALORE: Y / N'
+        ACCEPT WS-OPT 
+        DISPLAY ' '
+        PERFORM CHECK-OPT THRU EX-CHECK-OPT
+    END-IF
+    
+	IF WS-OPT IS EQUAL 'Y'
+		PERFORM APERTURA-FILE-FORN THRU EX-APERTURA-FILE-FORN
+		PERFORM APERTURA-FILE-FORN-TEMP THRU EX-APERTURA-FILE-FORN-TEMP
+		
+		MOVE 0 TO WS-SW-FOR
+		PERFORM LETTURA-ELIMINA-FORN THRU EX-LETTURA-ELIMINA-FORN
+				UNTIL WS-SW-FOR = 1
+
+		PERFORM CHIUSURA-FILE-FORN THRU EX-CHIUSURA-FILE-FORN
+		PERFORM CHIUSURA-FILE-FORN-TEMP THRU EX-CHIUSURA-FILE-FORN-TEMP
+		
+		DISPLAY ' '
+		DISPLAY '* FORNITORE CANCELLATO'
+		DISPLAY ' '
+	END-IF
+
+    .
+
+EX-CONFERMA-ELIMINAZIONE-FORN.
+EXIT.
+
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+* STATISTICHE FINALI
+* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 
+
+STATISTICHE-FINALI.
+
+     ACCEPT WS-DATA-YYYYMMGG FROM DATE
+
+    	MOVE 20 TO WS-DATA-YYYYMMGG(1:2)
+    	MOVE '/' TO FILLER3
+					FILLER4
+		MOVE WS-DATA-YYYYMMGG(1:4) TO WS-DATA-YYYY
+		MOVE WS-DATA-YYYYMMGG(5:2) TO WS-DATA-MM
+		MOVE WS-DATA-YYYYMMGG(7:2) TO WS-DATA-GG
+ 	  
+     ACCEPT WS-ORA-SIST FROM TIME
+		MOVE WS-ORA-SIST(1:2) TO WS-ORA-OO
+		MOVE ':' TO FILLER1
+					FILLER2
+		MOVE WS-ORA-SIST(3:2) TO WS-ORA-MM
+		MOVE WS-ORA-SIST(5:2) TO WS-ORA-SS
+		ADD 1 TO WS-ORA-OO
+ 
+	 DISPLAY ' '
+       DISPLAY '* DATA E ORA DI FINE ELABORAZIONE DEL PROGRAMMA'
+       DISPLAY '* DATA: ' WS-DATA-GGMMYYYY
+       DISPLAY '* ORA: '  WS-ORA
+       
+		.
+	   
+EX-STATISTICHE-FINALI.
+EXIT.
+       
